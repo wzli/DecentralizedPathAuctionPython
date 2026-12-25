@@ -35,7 +35,7 @@ struct PathProgress {
 
 std::ostream& operator<<(std::ostream& os, const PathProgress& p) {
     os << '{' << std::endl;
-    for (int i = 0; i < p.path.size(); ++i) {
+    for (size_t i = 0; i < p.path.size(); ++i) {
         if (i == p.blocked_progress) {
             os << "# ";
         } else if (i >= p.progress_min && i <= p.progress_max) {
@@ -43,8 +43,13 @@ std::ostream& operator<<(std::ostream& os, const PathProgress& p) {
         } else {
             os << "  ";
         }
-        os << i << ": " << p.path[i].node->position << "    p " << std::setw(11) << p.path[i].price << "    d "
-           << p.path[i].duration << std::endl;
+        os << i << ": ";
+        if (p.path[i].node) {
+            os << p.path[i].node->position;
+        } else {
+            os << "null";
+        }
+        os << "    p " << std::setw(11) << p.path[i].price << "    d " << p.path[i].duration << std::endl;
     }
     return os << '}';
 }
@@ -75,8 +80,9 @@ std::ostream& operator<<(std::ostream& os, const PathSync& p) {
 
             os << "    blocked by " << *blocked_by;
 
-            if (size_t visits_until_block = wait_status.blocked_progress - info.progress_max - 1) {
-                os << " in " << visits_until_block;
+            if (wait_status.blocked_progress > info.progress_max &&
+                    wait_status.blocked_progress - info.progress_max > 1) {
+                os << " in " << (wait_status.blocked_progress - info.progress_max - 1);
             }
         }
 
@@ -128,8 +134,8 @@ PYBIND11_MODULE(bindings, dpa) {
     node.def_readwrite("edges", &Node::edges);
     // node.def_readwrite("auction", &Node::auction);
     node.def_property(
-            "custom_data", [](const Node& node) -> size_t { return (size_t) node.custom_data; },
-            [](Node& node, size_t val) { *(size_t*) (&node.custom_data) = val; });
+            "custom_data", [](const Node& node) -> size_t { return reinterpret_cast<size_t>(node.custom_data); },
+            [](Node& node, size_t val) { node.custom_data = reinterpret_cast<void*>(val); });
     // node.def("validate", &Node::validate);
 
     // Visit
@@ -161,7 +167,7 @@ PYBIND11_MODULE(bindings, dpa) {
     graph.def(py::init<>());
     graph.def("clearNodes", &Graph::clearNodes);
     graph.def("removeNode", static_cast<bool (Graph::*)(NodePtr)>(&Graph::removeNode), "node"_a);
-    graph.def("removeNode", static_cast<bool (Graph::*)(Point)>(&Graph::removeNode), "node"_a);
+    graph.def("removeNode", static_cast<bool (Graph::*)(Point)>(&Graph::removeNode), "position"_a);
     graph.def("insertNode", &Graph::insertNode<>, "position"_a);
 
     // PathSearch
@@ -202,7 +208,7 @@ PYBIND11_MODULE(bindings, dpa) {
 
     path_search.def(py::init<PathSearch::Config>(), "config"_a);
     path_search.def("getConfig", static_cast<PathSearch::Config& (PathSearch::*) ()>(&PathSearch::getConfig),
-            py::return_value_policy::reference);
+            py::return_value_policy::reference_internal);
 
     path_search.def("getDestinations", &PathSearch::getDestinations);
     path_search.def("setDestinations", &PathSearch::setDestinations, "destinations"_a, "duration"_a = FLT_MAX);
@@ -262,7 +268,7 @@ PYBIND11_MODULE(bindings, dpa) {
             "updateProgress", &PathSync::updateProgress, "agent_id"_a, "progress_min"_a, "progress_max"_a, "path_id"_a);
     path_sync.def("removePath", &PathSync::removePath, "agent_id"_a);
     path_sync.def("clearPaths", &PathSync::clearPaths);
-    path_sync.def("getPaths", &PathSync::getPaths, py::return_value_policy::reference);
+    path_sync.def("getPaths", &PathSync::getPaths, py::return_value_policy::reference_internal);
     path_sync.def("checkWaitStatus", &PathSync::checkWaitStatus, "agent_id"_a);
     path_sync.def("__str__", &to_string<PathSync>);
 }

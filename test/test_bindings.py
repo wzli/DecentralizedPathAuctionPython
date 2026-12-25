@@ -99,9 +99,6 @@ def test_path_sync():
     assert wait_b.error == PathSync.Error.SUCCESS
     assert wait_b.blocked_progress == 4
 
-    print(path_sync)
-    assert False
-
     assert path_sync.removePath("A") == PathSync.Error.SUCCESS
     assert len(path_sync.getPaths()) == 1
     assert path_sync.clearPaths() == PathSync.Error.SUCCESS
